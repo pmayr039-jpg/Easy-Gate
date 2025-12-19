@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin-Dashboard – Radiologie Döringer</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+  body {
+    margin: 0;
+    font-family: "Segoe UI", sans-serif;
+    background-color: #e8f1ff;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  header {
+    background: #e8f1ff;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    padding: 1.2rem 1.5rem;
+    border-bottom: 2px solid #dbeafe;
+  }
+
+  header h1 {
+    margin: 0 0 0.8rem 0;
+    font-size: 2rem;
+    color: #1e3a8a;
+  }
+
+  .top-bar {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  #searchInput {
+    flex: 1 1 420px;
+    min-width: 250px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    font-size: 1rem;
+    height: 44px;
+    box-sizing: border-box;
+  }
+
+  .top-bar button {
+    height: 44px;
+    padding: 0 16px;
+    border-radius: 10px;
+    border: none;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.95rem;
+    transition: all 0.2s ease;
+  }
+
+  #searchBtn {
+    background: #2563eb;
+    color: #fff;
+  }
+  #searchBtn:hover { background:#1e40af; }
+
+  #showAllBtn {
+    background: #e5e7eb;
+    color: #0b1220;
+  }
+  #showAllBtn:hover { background:#d1d5db; }
+
+  #logoutBtn {
+    background: #ef4444;
+    color: #fff;
+  }
+  #logoutBtn:hover { background:#b91c1c; }
+
+  /* Hauptbereich scrollt */
+  main {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 1.5rem 2rem 1.5rem;
+  margin-top: 0;
+  }
+
+
+  .table-container {
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    min-width: 900px;
+    border-collapse: collapse;
+    background: #fff;
+  }
+
+  thead {
+    position: sticky;
+    top: 0;
+    z-index: 25;
+    background: #eef6ff;
+  }
+
+  thead th {
+  background: #eef6ff;
+  color: #1e3a8a;
+  text-align: left;
+  padding: 12px 16px;
+  font-weight: 700;
+  border-bottom: 2px solid #dbeafe;
+  box-shadow: 0 3px 6px rgba(0,0,0,0.1);
+  }
+
+  tbody td {
+    padding: 12px 16px;
+    border-bottom: 1px solid #f1f5f9;
+    background: white;
+    vertical-align: top;
+  }
+
+  tbody tr:hover td {
+    background: #f9fbff;
+  }
+
+  tr:last-child td {
+    border-bottom: none;
+  }
+
+  .small-btn {
+    padding: 7px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 600;
+    border: none;
+    margin-right: 8px;
+    white-space: nowrap;
+  }
+
+  .small-btn.edit { background:#facc15; color:#000; }
+  .small-btn.del  { background:#ef4444; color:#fff; }
+
+  @media (max-width: 780px) {
+    #searchInput { min-width: 120px; flex: 1; }
+    .top-bar { flex-wrap: wrap; gap: 0.5rem; }
+  }
+</style>
+
+</head>
+<body class="dashboard">
+  <header>
+    <h1>Patientendaten</h1>
+    <div class="top-bar">
+      <input id="searchInput" type="text" placeholder="Suche: erste 4 SVNR-Ziffern (z. B. 1234)" maxlength="4" />
+      <button id="searchBtn">Suchen</button>
+      <button id="showAllBtn">Alle anzeigen</button>
+      <form action="/logout" method="POST" style="display:inline;"><button id="logoutBtn">Logout</button></form>
+    </div>
+  </header>
+
+  <main>
+  <div class="table-container">
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>SVNR</th>
+          <th>Geburtsdatum</th>
+          <th>Tel. / Adresse</th>
+          <th>Letzter Besuch</th>
+          <th>Aktionen</th>
+        </tr>
+      </thead>
+      <tbody id="patientTable"></tbody>
+    </table>
+  </div>
+  
+    <!-- Custom Alert/Confirm Modal (ersetzt window.alert/confirm) -->
+    <div id="message-modal" class="modal-backdrop hidden" role="alertdialog" aria-modal="true">
+      <div class="modal">
+        <h3 id="modal-title"></h3>
+        <p id="modal-text"></p>
+        <div class="modal-actions" style="justify-content:center;">
+          <button id="modal-ok-btn" class="btn">OK</button>
+        </div>
+      </div>
+    </div>
+</main>
+
+  <!-- Edit Modal - Neu für alle Felder -->
+  <div id="editModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <form id="editForm" class="modal">
+      <h3>Patient bearbeiten: <span id="editNameDisplay"></span></h3>
+      
+      <input type="hidden" id="editId" name="id">
+
+      <label>Name
+        <input type="text" id="editName" name="name" required />
+      </label>
+
+      <div class="row" style="display:flex; gap:12px; margin-bottom: 0.5rem;">
+        <div style="flex:1;">
+          <label>SVNR (erste 4 Ziffern)
+            <input type="text" id="editSvnrPrefix" name="svnr_prefix" pattern="\d{4}" maxlength="4" required />
+          </label>
+        </div>
+        <div style="flex:1;">
+          <label>Geburtsdatum (JJJJ-MM-TT)
+            <input type="date" id="editGeburtsdatum" name="geburtsdatum" required />
+          </label>
+        </div>
+      </div>
+
+      <!-- NEUE FELDER -->
+      <label>Telefonnummer
+        <input type="tel" id="editTelefonnummer" name="telefonnummer" required />
+      </label>
+      <label>Adresse
+        <input type="text" id="editAdresse" name="adresse" required />
+      </label>
+      
+      <div class="modal-actions">
+        <button type="button" id="editCancelBtn" class="btn btn-cancel">Abbrechen</button>
+        <button type="submit" id="editSaveBtn" class="btn btn-confirm">Speichern</button>
+      </div>
+    </form>
+  </div>
+
+
+  <script>
+    // --- Globale Hilfsfunktionen ---
+    function formatDateForDisplay(d) {
+      // Formatiert YYYY-MM-DD in DD.MM.YYYY
+      if (!d) return "";
+      const iso = d.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (iso) return `${iso[3]}.${iso[2]}.${iso[1]}`;
+      
+      // Versuch, andere Datumsstrings zu verarbeiten
+      try {
+        const dt = new Date(d);
+        if (!isNaN(dt.getTime())) {
+          return dt.toLocaleDateString('de-DE');
+        }
+      } catch(e){}
+      return d;
+    }
+
+    function formatDateTime(dtStr) {
+      // Formatiert einen Timestamp in DD.MM.YYYY HH:MM Uhr
+      if (!dtStr) return '—';
+      try {
+        // SQLite speichert als ISO-String: "YYYY-MM-DD HH:MM:SS"
+        const dt = new Date(dtStr);
+        return `${dt.toLocaleDateString('de-DE')} ${dt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`;
+      } catch (e) {
+        return dtStr;
+      }
+    }
+
+    const messageModal = document.getElementById('message-modal');
+    const modalTitle = document.getElementById('modal-title');
+    const modalText = document.getElementById('modal-text');
+    const modalOkBtn = document.getElementById('modal-ok-btn');
+
+    // --- Custom Alert/Confirm (ersetzt native Browser-Dialoge) ---
+    const showCustomAlert = (title, text) => {
+      modalTitle.textContent = title;
+      modalText.textContent = text;
+      messageModal.classList.remove('hidden');
+      modalOkBtn.focus();
+      
+      // Entfernt temporäre Confirm-Buttons und setzt den OK-Text zurück
+      modalOkBtn.textContent = 'OK';
+      const existingCancel = modalOkBtn.parentElement.querySelector('#modal-cancel-btn');
+      if(existingCancel) existingCancel.remove();
+      
+      // Stellt sicher, dass der OK-Button nur als OK dient (für alert)
+      modalOkBtn.removeEventListener('click', modalOkBtn.onConfirmHandler);
+    };
+
+    modalOkBtn.addEventListener('click', () => {
+      messageModal.classList.add('hidden');
+    });
+    
+    window.alert = (msg) => showCustomAlert('Hinweis', msg);
+    
+    window.confirm = (msg) => new Promise(resolve => {
+      // Zeigt den Alert-Teil des Modals
+      showCustomAlert('Bestätigen', msg);
+      
+      // Konfiguriert den OK-Button als "Ja"
+      modalOkBtn.textContent = 'Ja';
+      
+      // Erstellt den Cancel-Button
+      const cancelBtn = document.createElement('button');
+      cancelBtn.className = 'btn btn-cancel';
+      cancelBtn.textContent = 'Nein';
+      cancelBtn.id = 'modal-cancel-btn';
+      cancelBtn.style.width = 'auto';
+      
+      const actions = modalOkBtn.parentElement;
+      actions.appendChild(cancelBtn);
+
+      const cleanup = (isConfirm) => {
+        modalOkBtn.removeEventListener('click', onConfirm);
+        cancelBtn.removeEventListener('click', onCancel);
+        actions.removeChild(cancelBtn);
+        messageModal.classList.add('hidden');
+        resolve(isConfirm);
+      };
+      
+      // Handler für Ja/Nein
+      const onConfirm = () => cleanup(true);
+      const onCancel = () => cleanup(false);
+
+      // Speichere die Handler, damit sie später entfernt werden können
+      modalOkBtn.onConfirmHandler = onConfirm; // Sicherer speichern
+
+      modalOkBtn.addEventListener('click', onConfirm);
+      cancelBtn.addEventListener('click', onCancel);
+    });
+
+
+    // --- Patientenliste laden ---
+    async function ladePatienten(prefix = "") {
+      try {
+        const url = prefix ? `/api/patienten?prefix=${encodeURIComponent(prefix)}` : '/api/patienten';
+        const res = await fetch(url, { credentials: 'include' });
+        
+        if (res.status === 401) {
+          document.body.innerHTML = '<h2>⚠️ Nicht eingeloggt</h2><p><a href="/admin.html">Zum Login</a></p>';
+          return;
+        }
+        if (!res.ok) {
+          const text = await res.text();
+          showCustomAlert('Fehler', `Fehler beim Laden der Daten: ${text}`);
+          return;
+        }
+        
+        const daten = await res.json();
+        const tabelle = document.getElementById('patientTable');
+        tabelle.innerHTML = '';
+
+        if (!daten || daten.length === 0) {
+          tabelle.innerHTML = '<tr><td colspan="6">Keine Patientendaten gefunden</td></tr>';
+          return;
+        }
+
+        daten.forEach(p => {
+          const zeile = document.createElement('tr');
+          
+          // Sicherstellen, dass die Attribute vorhanden sind
+          const patientData = {
+            id: p.id,
+            name: p.name || '',
+            geburtsdatum: p.geburtsdatum || '',
+            svnr: p.svnr || '',
+            telefonnummer: p.telefonnummer || '',
+            adresse: p.adresse || ''
+          };
+
+          zeile.innerHTML = `
+            <td>${patientData.name}</td>
+            <td>${patientData.svnr}</td>
+            <td>${formatDateForDisplay(patientData.geburtsdatum)}</td>
+            <td>
+              <div style="font-weight:600;">Tel: ${patientData.telefonnummer || '—'}</div>
+              <div style="font-size:0.85rem; color:#4b5563;">Adr: ${patientData.adresse || '—'}</div>
+            </td>
+            <td>
+              <div>${p.letzter_besuch_grund || '—'}</div>
+              <div style="font-size:0.85rem; color:#6b7280;">(${formatDateTime(p.letzter_checkin)})</div>
+            </td>
+            <td>
+              <button class="small-btn edit" 
+                data-id="${patientData.id}" 
+                data-name="${patientData.name}" 
+                data-geb="${patientData.geburtsdatum}" 
+                data-svnr="${patientData.svnr}" 
+                data-tel="${patientData.telefonnummer}" 
+                data-addr="${patientData.adresse}">
+                ✏️ Bearbeiten
+              </button>
+              <button class="small-btn del" data-id="${patientData.id}">🗑️ Löschen</button>
+            </td>
+          `;
+          tabelle.appendChild(zeile);
+        });
+        addListeners();
+      } catch (err) {
+        console.error('Fehler beim Laden:', err);
+        showCustomAlert('Fehler', 'Serverfehler beim Laden der Patientendaten.');
+      }
+    }
+
+    // --- Bearbeitungsmodal Logik ---
+    const editModalBackdrop = document.getElementById('editModalBackdrop');
+    const editForm = document.getElementById('editForm');
+    const editCancelBtn = document.getElementById('editCancelBtn');
+    
+    function openEditModal(patient) {
+      // Daten ins Formular füllen
+      document.getElementById('editId').value = patient.id;
+      document.getElementById('editNameDisplay').textContent = patient.name;
+      document.getElementById('editName').value = patient.name;
+      document.getElementById('editSvnrPrefix').value = patient.svnr.slice(0, 4);
+      
+      // Geburtsdatum im ISO-Format für den Date-Input (YYYY-MM-DD)
+      const gebIsoMatch = patient.geb.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (gebIsoMatch) {
+        document.getElementById('editGeburtsdatum').value = patient.geb;
+      } else {
+        // Versuch, DE-Format (TT.MM.JJJJ) in ISO (YYYY-MM-DD) umzuwandeln, falls nötig
+        const gebDeMatch = patient.geb.match(/^(\d{2})\.(\d{2})\.(\d{4})/);
+        if (gebDeMatch) {
+          document.getElementById('editGeburtsdatum').value = `${gebDeMatch[3]}-${gebDeMatch[2]}-${gebDeMatch[1]}`;
+        } else {
+          document.getElementById('editGeburtsdatum').value = patient.geb;
+        }
+      }
+
+      // Neue Felder
+      document.getElementById('editTelefonnummer').value = patient.tel || '';
+      document.getElementById('editAdresse').value = patient.addr || '';
+
+      editModalBackdrop.classList.remove('hidden');
+    }
+
+    function closeEditModal() {
+      editModalBackdrop.classList.add('hidden');
+    }
+    
+    editCancelBtn.addEventListener('click', closeEditModal);
+
+    editForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      const formData = new FormData(editForm);
+      const data = Object.fromEntries(formData.entries());
+      const id = data.id;
+
+      const saveBtn = document.getElementById('editSaveBtn');
+      saveBtn.textContent = 'Speichere...';
+      saveBtn.disabled = true;
+
+      try {
+        // Sendet alle Daten (inkl. svnr_prefix und geburtsdatum zur Neuberechnung der SVNR)
+        const res = await fetch(`/api/patienten/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(data)
+        });
+
+        const text = await res.text();
+        if (res.ok) {
+          showCustomAlert('Erfolg', 'Patientendaten aktualisiert!');
+          closeEditModal();
+          ladePatienten(document.getElementById('searchInput').value.trim()); // Neu laden der aktuellen Ansicht
+        } else {
+          showCustomAlert('Fehler beim Speichern', text || 'Ein Serverfehler ist aufgetreten.');
+        }
+      } catch (err) {
+        console.error('Fehler beim Bearbeiten:', err);
+        showCustomAlert('Serverfehler', 'Fehler beim Senden der Aktualisierung an den Server.');
+      } finally {
+        saveBtn.textContent = 'Speichern';
+        saveBtn.disabled = false;
+      }
+    });
+
+
+    // --- Listener für Löschen und Bearbeiten hinzufügen ---
+    function addListeners() {
+      document.querySelectorAll('.small-btn.edit').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const data = e.currentTarget.dataset;
+          openEditModal(data);
+        });
+      });
+
+      document.querySelectorAll('.small-btn.del').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const id = e.currentTarget.dataset.id;
+          loeschePatient(id);
+        });
+      });
+    }
+    
+    // --- Löschen Logik ---
+    async function loeschePatient(id) {
+      // Nutzt die Custom-Confirm-Funktion
+      const isConfirmed = await confirm('Diesen Patienten wirklich löschen? Alle zugehörigen Besuchsdaten werden ebenfalls entfernt.');
+      if (!isConfirmed) return;
+      
+      try {
+        const res = await fetch(`/api/patienten/${id}`, {
+          method: 'DELETE',
+          credentials: 'include'
+        });
+        if (res.ok) {
+          ladePatienten(document.getElementById('searchInput').value.trim());
+        } else {
+          showCustomAlert('Fehler', 'Fehler beim Löschen des Patienten.');
+        }
+      } catch (err) {
+        console.error('Fehler beim Löschen:', err);
+        showCustomAlert('Serverfehler', 'Fehler beim Löschen des Patienten.');
+      }
+    }
+
+    // --- Event Listener für Suchleiste / Buttons ---
+    const searchInput = document.getElementById('searchInput');
+    document.getElementById('searchBtn').addEventListener('click', () => {
+      ladePatienten(searchInput.value.trim());
+    });
+
+    document.getElementById('showAllBtn').addEventListener('click', () => {
+      searchInput.value = '';
+      ladePatienten();
+    });
+
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        ladePatienten(searchInput.value.trim());
+      }
+    });
+
+    // Start
+    ladePatienten();
+  </script>

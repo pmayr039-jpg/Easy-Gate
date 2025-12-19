@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Patienten Check-In</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main class="card">
+    <div class="header" style="margin-bottom:8px;">
+      <h1 style="margin:0; font-size:1.4rem; color:#1e3a8a;">Self Check-In</h1>
+      <div class="small">Radiologie Döringer</div>
+    </div>
+
+    <form id="patientForm" autocomplete="off" novalidate>
+      <div class="row" style="display:flex; gap:12px;">
+        <div style="flex:1;">
+          <label>Vorname
+            <input name="firstname" type="text" placeholder="Max" required />
+          </label>
+        </div>
+        <div style="flex:1;">
+          <label>Nachname
+            <input name="lastname" type="text" placeholder="Mustermann" required />
+          </label>
+        </div>
+      </div>
+
+      <div class="row" style="display:flex; gap:12px; margin-top:8px;">
+        <div style="flex:1;">
+          <label>Geburtsdatum
+            <input name="geburtsdatum" type="date" required />
+          </label>
+        </div>
+        <div style="flex:1;">
+          <label>Erste 4 Ziffern der Sozialversicherungsnr.
+            <input name="svnr_prefix" inputmode="numeric" pattern="\d{4}" placeholder="z. B. 1234" required />
+            <div class="small">Nur die ersten 4 Ziffern eingeben. Die vollständige SVNR wird automatisch erstellt (erste 4 + Geburtsdatum).</div>
+          </label>
+        </div>
+      </div>
+
+      <div class="actions" style="margin-top:12px;">
+        <button type="submit" class="btn">Check-In abschließen</button>
+        <a class="btn btn-secondary" href="/">Abbrechen</a>
+      </div>
+
+      <div id="msg" aria-live="polite"></div>
+    </form>
+  </main>
+
+  <!-- Modal: Confirm -->
+  <div id="confirmBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal" role="document">
+      <h3>Bitte überprüfen Sie Ihre Angaben</h3>
+      <div class="row">
+        <div class="field"><strong>Name:</strong> <span id="confirmName"></span></div>
+        <div class="field"><strong>Geburtsdatum:</strong> <span id="confirmDob"></span></div>
+        <div class="field"><strong>Vollständige SVNR (wird gespeichert):</strong> <span id="confirmSvnr"></span></div>
+      </div>
+      <div class="modal-actions">
+        <button id="cancelBtn" class="btn btn-cancel">Zurück</button>
+        <button id="confirmBtn" class="btn btn-confirm">Bestätigen</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('patientForm');
+    const msg = document.getElementById('msg');
+
+    // Modal elements
+    const confirmBackdrop = document.getElementById('confirmBackdrop');
+    const confirmName = document.getElementById('confirmName');
+    const confirmDob = document.getElementById('confirmDob');
+    const confirmSvnr = document.getElementById('confirmSvnr');
+    const confirmBtn = document.getElementById('confirmBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+
+    function formatDobToDDMMYY(dobValue) {
+      if (!dobValue) return null;
+      const m = dobValue.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return null;
+      const yy = m[1].slice(2);
+      const mm = m[2];
+      const dd = m[3];
+      return `${dd}${mm}${yy}`; // DDMMYY
+    }
+
+    function openConfirm(data) {
+      confirmName.textContent = data.name;
+      confirmDob.textContent = data.geburtsdatum;
+      confirmSvnr.textContent = data.svnr;
+      confirmBackdrop.style.display = 'flex';
+      confirmBackdrop.setAttribute('aria-hidden', 'false');
+    }
+
+    function closeConfirm() {
+      confirmBackdrop.style.display = 'none';
+      confirmBackdrop.setAttribute('aria-hidden', 'true');
+    }
+
+    cancelBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      closeConfirm();
+    });
+
+    confirmBtn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      const payload = confirmBtn._payload;
+      try {
+        const res = await fetch('/api/complete-checkin', {
+
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const text = await res.text();
+        if (res.ok) {
+          msg.style.color = 'green';
+          msg.textContent = '✅ Vielen Dank — Ihre Daten wurden gespeichert.';
+          form.reset();
+        } else {
+          msg.style.color = 'crimson';
+          msg.textContent = text || 'Fehler beim Speichern.';
+        }
+      } catch (err) {
+        console.error(err);
+        msg.style.color = 'crimson';
+        msg.textContent = 'Serverfehler — bitte Personal informieren.';
+      } finally {
+        closeConfirm();
+      }
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      msg.textContent = '';
+      const data = Object.fromEntries(new FormData(form).entries());
+      const firstname = (data.firstname || '').trim();
+      const lastname = (data.lastname || '').trim();
+      const geb = (data.geburtsdatum || '').trim();
+      const prefix = (data.svnr_prefix || '').trim();
+
+      if (!firstname || !lastname || !geb || !prefix) {
+        msg.style.color = 'crimson';
+        msg.textContent = 'Bitte alle Felder ausfüllen.';
+        return;
+      }
+      if (!/^\d{4}$/.test(prefix)) {
+        msg.style.color = 'crimson';
+        msg.textContent = 'Die ersten 4 Ziffern der SVNR müssen genau 4 Ziffern sein.';
+        return;
+      }
+
+      const ddmmyy = formatDobToDDMMYY(geb);
+      if (!ddmmyy) {
+        msg.style.color = 'crimson';
+        msg.textContent = 'Ungültiges Geburtsdatum.';
+        return;
+      }
+
+      const fullSvnr = prefix + ddmmyy; // prefix (4) + DDMMYY (6) = 10
+      if (!/^\d{10}$/.test(fullSvnr)) {
+        msg.style.color = 'crimson';
+        msg.textContent = 'Die erzeugte SVNR ist ungültig.';
+        return;
+      }
+
+      // combine firstname + lastname for db
+      const name = `${firstname} ${lastname}`;
+
+      const payload = { name, svnr: fullSvnr, geburtsdatum: geb };
+      confirmBtn._payload = payload;
+      openConfirm(payload);
+    });
+
+    // close modal on backdrop click
+    confirmBackdrop.addEventListener('click', (e) => {
+      if (e.target === confirmBackdrop) closeConfirm();
+    });
+  </script>
+</body>
+</html>

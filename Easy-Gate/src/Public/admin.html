@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Login – Radiologie Döringer</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main class="card">
+    <h2>Admin Login</h2>
+
+    <form action="/login" method="POST" class="form">
+      <label>
+        Benutzername
+        <input name="username" required />
+      </label>
+
+      <label>
+        Passwort
+        <input name="password" type="password" required />
+      </label>
+
+      <button type="submit" class="btn">Login</button>
+      <a href="/" class="btn btn-secondary">Zurück zum Check-In</a>
+    </form>
+  </main>
+</body>
+</html>

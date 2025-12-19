@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Patienten Check-In – Radiologie Döringer</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main class="card">
+    <h2 id="card-title">Patienten Check-In</h2>
+    
+    <!-- SCHRITT 1: Persönliche Daten -->
+    <form id="step1Form" autocomplete="off" novalidate class="form">
+      <div>
+        <label>Vorname</label>
+        <input name="firstname" id="inp-firstname" type="text" placeholder="Max" required />
+      </div>
+      <div>
+        <label>Nachname</label>
+        <input name="lastname" id="inp-lastname" type="text" placeholder="Mustermann" required />
+      </div>
+      <div>
+        <label>Geburtsdatum</label>
+        <input name="geburtsdatum" id="inp-geburtsdatum" type="date" required />
+      </div>
+      <div>
+        <label>Erste 4 Ziffern der SVNR</label>
+        <input name="svnr_prefix" id="inp-svnr_prefix" inputmode="numeric" pattern="\d{4}" maxlength="4" placeholder="z. B. 1234" required />
+        <div class="small">Die vollständige SVNR wird automatisch erstellt.</div>
+      </div>
+      <button type="submit" id="step1Btn" class="btn">Weiter zu Schritt 2</button>
+    </form>
+
+    <!-- SCHRITT 2: Kontaktdaten und Besuchsgrund (Initial versteckt) -->
+    <form id="step2Form" autocomplete="off" novalidate class="form hidden">
+      <div>
+        <label>Telefonnummer</label>
+        <input name="telefonnummer" id="inp-telefonnummer" type="tel" placeholder="+43 6..." required />
+        <div id="tel-hint" class="small hidden" style="color:#10b981;">Gespeicherte Nummer. Bitte prüfen.</div>
+      </div>
+      <div>
+        <label>Adresse</label>
+        <input name="adresse" id="inp-adresse" type="text" placeholder="Musterstraße 1, 1010 Wien" required />
+        <div id="addr-hint" class="small hidden" style="color:#10b981;">Gespeicherte Adresse. Bitte prüfen.</div>
+      </div>
+      <div>
+        <label>Grund des Besuchs</label>
+        <textarea name="grund" id="inp-grund" required placeholder="z.B. Kontrolle" rows="2"></textarea>
+      </div>
+      <div style="display:flex; gap:0.5rem; margin-top: 0.5rem;">
+        <button type="button" id="step2BackBtn" class="btn btn-secondary">Zurück</button>
+        <button type="submit" id="step2Btn" class="btn btn-confirm">Weiter zur Kontrolle</button>
+      </div>
+    </form>
+
+    <!-- BESTÄTIGUNG -->
+    <div id="confirmationView" class="hidden" style="padding: 1rem 0;">
+      <div style="font-size: 4rem; color: #10b981; margin-bottom: 1rem;">&#10004;</div>
+      <h3 style="margin:0; color:#374151;">Check-in erfolgreich!</h3>
+      <p style="color:#6b7280; margin: 1rem 0;">Ihre Daten wurden erfasst.<br>Bitte nehmen Sie Platz.</p>
+      <a class="btn btn-secondary" href="/">Neuer Check-In</a>
+    </div>
+
+    <div id="msg"></div>
+    <a class="btn btn-secondary" href="/admin.html">Admin-Login</a>
+  </main>
+
+  <!-- KONTROLL-MODAL -->
+  <div id="summaryModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3>Bitte Daten überprüfen</h3>
+      <div class="summary-list">
+        <p><strong>Name:</strong> <span id="sum-name"></span></p>
+        <p><strong>Geburtsdatum:</strong> <span id="sum-dob"></span></p>
+        <p><strong>SVNR (Voll):</strong> <span id="sum-svnr"></span></p>
+        <p><strong>Telefon:</strong> <span id="sum-tel"></span></p>
+        <p><strong>Adresse:</strong> <span id="sum-addr"></span></p>
+        <p><strong>Grund:</strong> <span id="sum-reason"></span></p>
+      </div>
+      <div class="modal-actions">
+        <button id="modal-edit-btn" class="btn btn-secondary">Ändern</button>
+        <button id="modal-confirm-btn" class="btn btn-confirm">Bestätigen & Absenden</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const cardTitle = document.getElementById('card-title');
+    const msg = document.getElementById('msg');
+    const step1Form = document.getElementById('step1Form');
+    const step2Form = document.getElementById('step2Form');
+    const confirmationView = document.getElementById('confirmationView');
+    const summaryModal = document.getElementById('summaryModal');
+    const modalEditBtn = document.getElementById('modal-edit-btn');
+    const modalConfirmBtn = document.getElementById('modal-confirm-btn');
+
+    const inpFirst = document.getElementById('inp-firstname');
+    const inpLast = document.getElementById('inp-lastname');
+    const inpDob = document.getElementById('inp-geburtsdatum');
+    const inpSvnr = document.getElementById('inp-svnr_prefix');
+    const inpTel = document.getElementById('inp-telefonnummer');
+    const inpAddr = document.getElementById('inp-adresse');
+    const inpGrund = document.getElementById('inp-grund');
+    const telHint = document.getElementById('tel-hint');
+    const addrHint = document.getElementById('addr-hint');
+
+    let currentFullSvnr = ""; 
+
+    const showMessage = (message, type = 'error') => {
+      msg.textContent = message;
+      msg.style.color = type === 'success' ? '#10b981' : '#ef4444';
+    };
+    const hideMessage = () => { msg.textContent = ''; };
+
+    const switchView = (step) => {
+      step1Form.classList.add('hidden');
+      step2Form.classList.add('hidden');
+      confirmationView.classList.add('hidden');
+      hideMessage();
+      
+      if (step === 1) {
+        step1Form.classList.remove('hidden');
+        cardTitle.textContent = 'Patienten Check-In (1/2)';
+        cardTitle.classList.remove('hidden');
+      } else if (step === 2) {
+        step2Form.classList.remove('hidden');
+        cardTitle.textContent = 'Patienten Check-In (2/2)';
+        cardTitle.classList.remove('hidden');
+      } else if (step === 3) {
+        confirmationView.classList.remove('hidden');
+        cardTitle.classList.add('hidden');
+      }
+    }
+
+    step1Form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideMessage();
+      const submitBtn = document.getElementById('step1Btn');
+      const originalText = submitBtn.textContent;
+      submitBtn.textContent = 'Prüfe...';
+      submitBtn.disabled = true;
+
+      const data = { firstname: inpFirst.value, lastname: inpLast.value, geburtsdatum: inpDob.value, svnr_prefix: inpSvnr.value };
+
+      try {
+        const response = await fetch('/api/check-patient', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+        const result = await response.json();
+
+        if (!response.ok) {
+          showMessage(result.error || 'Fehler beim Prüfen.');
+          submitBtn.textContent = originalText;
+          submitBtn.disabled = false;
+          return;
+        }
+
+        currentFullSvnr = result.svnr; 
+        
+        telHint.classList.add('hidden');
+        addrHint.classList.add('hidden');
+        
+        // --- LOGIK FÜR DATENERHALT UND VORBEFÜLLUNG (KORRIGIERT) ---
+        
+        // 1. Wenn Patient bekannt (status == 'known'): Versuche, Felder VORBEZUFÜLLEN.
+        if (result.status === 'known') {
+          // Wir füllen nur, wenn das Feld noch leer ist, um manuell eingegebene Korrekturen zu respektieren.
+          if (!inpTel.value) inpTel.value = result.data.telefonnummer || '';
+          if (!inpAddr.value) inpAddr.value = result.data.adresse || '';
+
+          // Hinweise anzeigen, falls Daten vorhanden sind
+          if(result.data.telefonnummer) telHint.classList.remove('hidden');
+          if(result.data.adresse) addrHint.classList.remove('hidden');
+        } 
+        
+        // 2. Wenn Patient nicht bekannt, bleiben die Felder leer, aber die manuellen Eingaben bleiben erhalten, da wir sie nicht gelöscht haben.
+
+        switchView(2);
+      } catch (error) {
+        console.error(error);
+        showMessage('Verbindungsfehler.');
+      } finally {
+        submitBtn.textContent = originalText;
+        submitBtn.disabled = false;
+      }
+    });
+
+    step2Form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      hideMessage();
+      // Kontrollfenster mit aktuellen Daten füllen
+      document.getElementById('sum-name').textContent = `${inpFirst.value} ${inpLast.value}`;
+      document.getElementById('sum-dob').textContent = inpDob.value;
+      // Zeigt die VOLLSTÄNDIGE SVNR an
+      document.getElementById('sum-svnr').textContent = currentFullSvnr; 
+      document.getElementById('sum-tel').textContent = inpTel.value;
+      document.getElementById('sum-addr').textContent = inpAddr.value;
+      document.getElementById('sum-reason').textContent = inpGrund.value;
+      summaryModal.classList.remove('hidden');
+    });
+
+    modalEditBtn.addEventListener('click', () => {
+      // Modal schließen, Formular bleibt editierbar auf Schritt 2
+      summaryModal.classList.add('hidden');
+    });
+
+    modalConfirmBtn.addEventListener('click', async () => {
+      const originalText = modalConfirmBtn.textContent;
+      modalConfirmBtn.textContent = 'Sende...';
+      modalConfirmBtn.disabled = true;
+      const data = { telefonnummer: inpTel.value, adresse: inpAddr.value, grund: inpGrund.value };
+
+      try {
+        const response = await fetch('/api/complete-checkin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+        const result = await response.json();
+        if (!response.ok) {
+          summaryModal.classList.add('hidden');
+          showMessage(result.error || 'Fehler beim Speichern.');
+          return;
+        }
+        
+        // Erfolg: Views zurücksetzen und Bestätigung zeigen
+        summaryModal.classList.add('hidden');
+        step1Form.reset();
+        // Daten in Step 2 löschen nach erfolgreichem Check-in
+        inpGrund.value = '';
+        inpTel.value = '';
+        inpAddr.value = '';
+        switchView(3);
+      } catch (error) {
+        summaryModal.classList.add('hidden');
+        showMessage('Verbindungsfehler.');
+      } finally {
+        modalConfirmBtn.textContent = originalText;
+        modalConfirmBtn.disabled = false;
+      }
+    });
+
+    document.getElementById('step2BackBtn').addEventListener('click', () => { switchView(1); });
+    switchView(1);
+  </script>
+</body>
+</html>
